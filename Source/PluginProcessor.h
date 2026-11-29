@@ -23,8 +23,11 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
 
-    const juce::String getName() const override;
+    // The ARA document controller specialisation of this instance's document,
+    // or null when the instance is not ARA-bound (editor use).
+    SingToCCDocumentController* getSingToCCDocumentController() const;
 
+    const juce::String getName() const override;
     bool acceptsMidi() const override;
     bool producesMidi() const override;
     bool isMidiEffect() const override;

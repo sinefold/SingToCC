@@ -125,6 +125,17 @@ juce::AudioProcessorEditor* SingToCCAudioProcessor::createEditor()
     return new SingToCCAudioProcessorEditor(*this);
 }
 
+SingToCCDocumentController* SingToCCAudioProcessor::getSingToCCDocumentController() const
+{
+    auto* rawDocumentController = ARA::PlugIn::PlugInExtension::getDocumentController();
+
+    if (rawDocumentController == nullptr)
+        return nullptr;
+
+    return juce::ARADocumentControllerSpecialisation
+        ::getSpecialisedDocumentController<SingToCCDocumentController>(rawDocumentController);
+}
+
 bool SingToCCAudioProcessor::hasEditor() const { return true; }
 
 const juce::String SingToCCAudioProcessor::getName() const { return JucePlugin_Name; }

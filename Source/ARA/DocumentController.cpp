@@ -267,3 +267,21 @@ void SingToCCDocumentController::forgetRegion (juce::ARAPlaybackRegion* region)
 
     cache.invalidate (regionKey (region));
 }
+
+juce::ARAPlaybackRegion* SingToCCDocumentController::getFirstPlaybackRegion()
+{
+    const juce::ScopedReadLock documentGuard (documentLock);
+
+    if (auto* document = getDocument())
+    {
+        for (auto* regionSequence : document->getRegionSequences())
+        {
+            const auto& regions = regionSequence->getPlaybackRegions();
+
+            if (! regions.empty())
+                return regions.front();
+        }
+    }
+
+    return nullptr;
+}

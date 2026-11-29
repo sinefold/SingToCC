@@ -72,6 +72,12 @@ public:
     // reads are safe while it is held.
     juce::ReadWriteLock& getDocumentReadLock() noexcept { return documentLock; }
 
+    // v1 region selection: the document's first playback region (the
+    // single-take workflow — the user works one take at a time; see the
+    // task ledger ruling). Returns null when the document has no regions.
+    // Editor-thread use; takes the document read lock.
+    juce::ARAPlaybackRegion* getFirstPlaybackRegion();
+
 protected:
     // ARADocumentControllerSpecialisation archiving pure virtuals: nothing
     // persisted yet (control state is document-held in memory for v1).
