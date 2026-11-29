@@ -14,7 +14,21 @@ FetchContent_Declare(
     GIT_TAG        8.0.9
     GIT_SHALLOW    TRUE
 )
-FetchContent_MakeAvailable(JUCE)
+
+# ARA SDK 2.2.0 (Apache-2.0, GPL-compatible). JUCE 8 does not bundle the ARA
+# SDK: ARA plugin support lives in juce_audio_processors and needs the SDK
+# headers through juce_set_ara_sdk_path (JUCE 8.0.9 docs/ARA.md pins 2.2.0).
+# The SDK repo has no top-level CMakeLists.txt, so MakeAvailable only populates
+# the source directory without configuring it as a project.
+FetchContent_Declare(
+    ARASDK
+    GIT_REPOSITORY https://github.com/Celemony/ARA_SDK.git
+    GIT_TAG        releases/2.2.0
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(ARASDK JUCE)
+
+juce_set_ara_sdk_path(${arasdk_SOURCE_DIR})
 
 # ---------------------------------------------------------------------------
 # Plugin (VST3 only for v1; REAPER-only host, spec constraint)
@@ -25,6 +39,7 @@ juce_add_plugin(
     PLUGIN_MANUFACTURER_CODE Bkm1
     PLUGIN_CODE             SgCc
     FORMATS                 VST3
+    IS_ARA_EFFECT           TRUE
     PRODUCT_NAME            "SingToCC"
     IS_SYNTH                FALSE
     NEEDS_MIDI_INPUT        FALSE
@@ -35,6 +50,7 @@ juce_add_plugin(
 target_sources(SingToCC PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
+    Source/ARA/DocumentController.cpp
 )
 
 target_compile_definitions(SingToCC PUBLIC
@@ -43,11 +59,11 @@ target_compile_definitions(SingToCC PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-# ARA document archive ID — fixed here, once (spec constraint: REAPER does not
-# recognize the VST3 as ARA without it). The ARA plugin variant itself and the
-# juce_ara module arrive in Task 2, when the document controller is wired.
-target_compile_definitions(SingToCC PRIVATE
-    JucePluginARADocumentArchiveID="com.berlinkeymaps.singtocc.v1"
+# ARA document archive ID (spec constraint: REAPER does not recognize the VST3
+# as ARA without it). JUCE's CMake generates JucePluginARADocumentArchiveID
+# from this target property, so the value is fixed here, once.
+set_target_properties(SingToCC PROPERTIES
+    JUCE_ARA_DOCUMENT_ARCHIVE_ID "\"com.berlinkeymaps.singtocc.v1\""
 )
 
 target_link_libraries(SingToCC

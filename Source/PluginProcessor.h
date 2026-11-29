@@ -1,8 +1,13 @@
 #pragma once
 
+#include <atomic>
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
-class SingToCCAudioProcessor : public juce::AudioProcessor
+#include "ARA/DocumentController.h"
+
+class SingToCCAudioProcessor : public juce::AudioProcessor,
+                               public juce::AudioProcessorARAExtension
 {
 public:
     SingToCCAudioProcessor();
@@ -15,7 +20,9 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
-    // Analysis-only plugin (spec constraint): audio passes through untouched.
+    // Analysis-only plugin (spec constraint): audio passes through untouched;
+    // the ARA instance roles have no renderers, so processBlockForARA leaves
+    // the buffer alone either way.
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiBuffer) override;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -38,5 +45,11 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
+    // Spike (Task 2, throwaway): one-shot region info log + sample read via
+    // the document controller, replaced by the real pipeline in Task 7.
+    void spikeLogRegionInfo();
+
+    std::atomic<bool> spikeLogged { false };
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SingToCCAudioProcessor)
 };
