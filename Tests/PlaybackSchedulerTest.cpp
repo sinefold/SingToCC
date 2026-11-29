@@ -1,0 +1,74 @@
+#include <vector>
+
+#include <juce_core/juce_core.h>
+
+#include "Midi/PlaybackScheduler.h"
+
+namespace
+{
+
+std::vector<CCEvent> threeEvents()
+{
+    return { { 0.0, 11, 10 }, { 0.5, 11, 60 }, { 1.0, 11, 127 } };
+}
+
+} // namespace
+
+class PlaybackSchedulerTest : public juce::UnitTest
+{
+public:
+    PlaybackSchedulerTest() : juce::UnitTest ("PlaybackSchedulerTest") {}
+
+    void runTest() override
+    {
+        beginTest ("a window between two events returns exactly the event it contains");
+
+        {
+            const auto due = eventsInWindow (threeEvents(), 0.25, 0.75);
+
+            expectEquals ((int) due.size(), 1, "only the 0.5 s event is due");
+            expect (due[0].timeSeconds == 0.5);
+            expect (due[0].value == (uint8_t) 60);
+        }
+
+        beginTest ("window boundaries: inclusive start, exclusive end");
+
+        {
+            // Window [0.5, 1.0): includes the 0.5 s event, excludes the 1.0 s one.
+            const auto due = eventsInWindow (threeEvents(), 0.5, 1.0);
+
+            expectEquals ((int) due.size(), 1);
+            expect (due[0].timeSeconds == 0.5, "an event exactly at window start is included");
+
+            // Window [0.25, 0.5): the 0.5 s event sits exactly at the end — excluded.
+            const auto dueBeforeEnd = eventsInWindow (threeEvents(), 0.25, 0.5);
+
+            expect (dueBeforeEnd.empty(), "an event exactly at window end is excluded");
+        }
+
+        beginTest ("empty events yield nothing for any window");
+
+        {
+            expect (eventsInWindow ({}, 0.0, 1.0).empty());
+        }
+
+        beginTest ("a window past the last event yields nothing");
+
+        {
+            expect (eventsInWindow (threeEvents(), 1.5, 2.0).empty());
+        }
+
+        beginTest ("a window covering everything returns everything in order");
+
+        {
+            const auto due = eventsInWindow (threeEvents(), 0.0, 2.0);
+
+            expectEquals ((int) due.size(), 3);
+            expect (due[0].timeSeconds == 0.0);
+            expect (due[1].timeSeconds == 0.5);
+            expect (due[2].timeSeconds == 1.0);
+        }
+    }
+};
+
+static PlaybackSchedulerTest playbackSchedulerTest;

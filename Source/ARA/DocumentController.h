@@ -66,6 +66,12 @@ public:
     // renders ccEvents, stores in the cache. Call on the ARA/editor thread.
     void analyzeRegion (juce::ARAPlaybackRegion* region);
 
+    // Document-graph read lock, for consumers that must never block (the
+    // processor's audio-thread emission, Task 8): hold a
+    // juce::ScopedTryReadLock and skip work if it fails; document-graph
+    // reads are safe while it is held.
+    juce::ReadWriteLock& getDocumentReadLock() noexcept { return documentLock; }
+
 protected:
     // ARADocumentControllerSpecialisation archiving pure virtuals: nothing
     // persisted yet (control state is document-held in memory for v1).

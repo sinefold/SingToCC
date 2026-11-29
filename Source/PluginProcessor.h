@@ -18,9 +18,6 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
-    // Analysis-only plugin (spec constraint): audio passes through untouched;
-    // the ARA instance roles have no renderers, so processBlockForARA leaves
-    // the buffer alone either way.
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiBuffer) override;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -43,5 +40,11 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
+    // MIDI-out emission of the baked curve (Task 8): adds the CC events due
+    // in this block's playback window to midiBuffer, with sample offsets.
+    void emitBakedCurve(const juce::AudioPlayHead::PositionInfo& position,
+                        int numSamples,
+                        juce::MidiBuffer& midiBuffer);
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SingToCCAudioProcessor)
 };

@@ -57,6 +57,7 @@ target_sources(SingToCC PRIVATE
     Source/DSP/DynamicsMapper.cpp
     Source/Midi/CurveToCC.cpp
     Source/Midi/MidiFileWriter.cpp
+    Source/Midi/PlaybackScheduler.cpp
 )
 
 target_compile_definitions(SingToCC PUBLIC
