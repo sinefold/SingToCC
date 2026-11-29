@@ -34,11 +34,20 @@ void SingToCCAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!processBlockForARA(buffer, isRealtime(), getPlayHead()))
         processBlockBypassed(buffer, midiBuffer);
 
-    // MIDI-out emission of the baked curve: only while the transport runs,
-    // and with no parameter reads — control state comes from the document
-    // (spec constraint).
-    if (position.hasValue() && position->getIsPlaying())
-        emitBakedCurve(*position, buffer.getNumSamples(), midiBuffer);
+    if (position.hasValue())
+    {
+        // Track the project tempo so the .mid export can anchor to it (the
+        // transport has run by the time anything is worth exporting: the
+        // workflow itself is sing-along). No parameter reads — state comes
+        // from the document (spec constraint).
+        if (const auto bpm = position->getBpm(); bpm.hasValue())
+            if (auto* document = getSingToCCDocumentController())
+                document->setProjectBpm(*bpm);
+
+        // MIDI-out emission of the baked curve: only while the transport runs.
+        if (position->getIsPlaying())
+            emitBakedCurve(*position, buffer.getNumSamples(), midiBuffer);
+    }
 }
 
 void SingToCCAudioProcessor::emitBakedCurve(const juce::AudioPlayHead::PositionInfo& position,
@@ -91,10 +100,11 @@ void SingToCCAudioProcessor::emitBakedCurve(const juce::AudioPlayHead::PositionI
         if (windowEnd <= windowStart)
             continue;
 
-        // Skip when the cache has no baked curve for this region.
+        // Skip when the cache has no baked curve for this region. The shared
+        // instance is read in place — no per-block copies on the audio thread.
         const auto analysis = documentController->getRegionAnalysis(region);
 
-        if (! analysis.has_value())
+        if (analysis == nullptr)
             continue;
 
         // Query in region-relative time (the cache is region-relative), then

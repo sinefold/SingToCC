@@ -68,6 +68,37 @@ public:
             expect (due[1].timeSeconds == 0.5);
             expect (due[2].timeSeconds == 1.0);
         }
+        beginTest ("per-region event lists merge into one time-sorted timeline-absolute stream");
+
+        {
+            // Two regions' region-relative curves, offset by their playback
+            // starts; the merged stream must carry every event, translated,
+            // and sorted by timeline time regardless of input order.
+            const std::vector<std::pair<double, std::vector<CCEvent>>> regionEvents {
+                { 1.0, { { 0.0, 11, 10 }, { 1.5, 11, 60 } } },
+                { 0.0, { { 1.75, 11, 40 } } },
+            };
+
+            const auto merged = mergeRegionEvents (regionEvents);
+
+            expectEquals ((int) merged.size(), 3, "every region's events are exported");
+
+            expectWithinAbsoluteError (merged[0].timeSeconds, 1.0, 1e-12);
+            expect (merged[0].value == (uint8_t) 10);
+
+            expectWithinAbsoluteError (merged[1].timeSeconds, 1.75, 1e-12,
+                                       "events sort by timeline position, not region order");
+            expect (merged[1].value == (uint8_t) 40);
+
+            expectWithinAbsoluteError (merged[2].timeSeconds, 2.5, 1e-12);
+            expect (merged[2].value == (uint8_t) 60);
+        }
+
+        beginTest ("merging no regions yields nothing");
+
+        {
+            expect (mergeRegionEvents ({}).empty());
+        }
     }
 };
 

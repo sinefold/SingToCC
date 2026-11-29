@@ -270,18 +270,23 @@ void SingToCCDocumentController::forgetRegion (juce::ARAPlaybackRegion* region)
 
 juce::ARAPlaybackRegion* SingToCCDocumentController::getFirstPlaybackRegion()
 {
+    auto regions = getPlaybackRegions();
+
+    return regions.empty() ? nullptr : regions.front();
+}
+
+std::vector<juce::ARAPlaybackRegion*> SingToCCDocumentController::getPlaybackRegions()
+{
+    std::vector<juce::ARAPlaybackRegion*> regions;
+
     const juce::ScopedReadLock documentGuard (documentLock);
 
     if (auto* document = getDocument())
     {
         for (auto* regionSequence : document->getRegionSequences())
-        {
-            const auto& regions = regionSequence->getPlaybackRegions();
-
-            if (! regions.empty())
-                return regions.front();
-        }
+            for (auto* playbackRegion : regionSequence->getPlaybackRegions())
+                regions.push_back (playbackRegion);
     }
 
-    return nullptr;
+    return regions;
 }

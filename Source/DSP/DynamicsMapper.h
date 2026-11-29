@@ -14,8 +14,10 @@ struct DynamicsControls
 };
 
 // Noise-floor estimate for the auto gate: the median of the lowest decile
-// of envelope energies, times 2.0 safety margin (clamped to the overall max
-// energy * 0.5 so a take with no silence still leaves headroom).
+// of envelope energies, times 2.0 safety margin, clamped to the overall max
+// energy * 0.5 (headroom in takes with no silence) AND to the overall min
+// energy * 0.9 (a no-silence take's quietest energies are singing — the gate
+// must sit below them, Review Focus 1).
 float autoGateThreshold (const std::vector<EnvelopePoint>& envelope);
 
 // Returns a curve with energy remapped to CC units:

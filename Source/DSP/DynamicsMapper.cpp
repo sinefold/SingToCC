@@ -6,19 +6,6 @@
 namespace
 {
 
-float medianOfLowestDecile (std::vector<float> sortedEnergies)
-{
-    std::sort (sortedEnergies.begin(), sortedEnergies.end());
-
-    // Lowest decile, at least one point.
-    const auto decileCount = std::max<std::size_t> (1, (sortedEnergies.size() + 9) / 10);
-
-    if (decileCount % 2 == 0)
-        return 0.5f * (sortedEnergies[decileCount / 2 - 1] + sortedEnergies[decileCount / 2]);
-
-    return sortedEnergies[decileCount / 2];
-}
-
 float clampTo (float value, float low, float high)
 {
     return std::min (high, std::max (low, value));
@@ -37,12 +24,27 @@ float autoGateThreshold (const std::vector<EnvelopePoint>& envelope)
     for (const auto& point : envelope)
         energies.push_back (point.energy);
 
-    const auto maxEnergy = *std::max_element (energies.begin(), energies.end());
-    const auto noiseFloor = medianOfLowestDecile (energies);
+    std::sort (energies.begin(), energies.end());
 
-    // 2.0 safety margin over the noise floor, capped so a take with no
-    // silence still leaves headroom below the quietest singing.
-    return std::min (noiseFloor * 2.0f, maxEnergy * 0.5f);
+    const auto minEnergy = energies.front();
+    const auto maxEnergy = energies.back();
+
+    // Noise floor: median of the lowest decile, at least one point.
+    const auto decileCount = std::max<std::size_t> (1, (energies.size() + 9) / 10);
+
+    const auto noiseFloor = (decileCount % 2 == 0)
+                                 ? 0.5f * (energies[decileCount / 2 - 1] + energies[decileCount / 2])
+                                 : energies[decileCount / 2];
+
+    // 2.0 safety margin over the noise floor, capped so that
+    //   - a take with no silence still leaves headroom below the loudest
+    //     (max * 0.5), and
+    //   - a take whose quietest energies are real singing keeps the gate
+    //     below the quietest sung point (min * 0.9), so nothing in a
+    //     no-silence take is read as "air ran out" (Review Focus 1).
+    // For takes containing digital silence the min cap binds to ~0 and the
+    // floor comes from the normalization mapping itself, as before.
+    return std::min ({ noiseFloor * 2.0f, maxEnergy * 0.5f, minEnergy * 0.9f });
 }
 
 std::vector<EnvelopePoint> applyDynamics (const std::vector<EnvelopePoint>& envelope,

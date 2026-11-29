@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "Midi/MidiFileWriter.h"
+#include "Midi/PlaybackScheduler.h"
 
 namespace
 {
@@ -166,7 +167,7 @@ void SingToCCAudioProcessorEditor::refreshFromDocument()
 
     const auto analysis = document->getRegionAnalysis (region);
 
-    if (! analysis.has_value())
+    if (analysis == nullptr)
         return;
 
     curvePreview.setCurve (analysis->mappedCurve);
@@ -181,37 +182,36 @@ void SingToCCAudioProcessorEditor::beginDragExport()
     if (document == nullptr)
         return;
 
-    auto* region = document->getFirstPlaybackRegion();
-
-    if (region == nullptr)
-        return;
-
-    double regionStartSeconds = 0.0;
+    // Collect EVERY region's baked curve, timeline-absolute: a split item's
+    // pieces each carry their own curve (per-piece normalization, spec
+    // decision), and the drop must deliver all of them — not just piece one.
+    std::vector<std::pair<double, std::vector<CCEvent>>> regionEvents;
 
     {
         const juce::ScopedReadLock documentGuard (document->getDocumentReadLock());
-        regionStartSeconds = region->getStartInPlaybackTime();
+
+        for (auto* region : document->getPlaybackRegions())
+        {
+            const auto analysis = document->getRegionAnalysis (region);
+
+            if (analysis == nullptr)
+                continue;
+
+            regionEvents.emplace_back (region->getStartInPlaybackTime(), analysis->ccEvents);
+        }
     }
 
-    const auto analysis = document->getRegionAnalysis (region);
-
-    if (! analysis.has_value())
+    if (regionEvents.empty())
         return;
 
-    // Timeline-absolute events (the .mid embeds timeline positioning, spec
-    // call): shift the region-relative bake by the region's playback start.
-    auto events = analysis->ccEvents;
-
-    for (auto& event : events)
-        event.timeSeconds += regionStartSeconds;
+    const auto merged = mergeRegionEvents (regionEvents);
 
     const auto exportFile = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                .getChildFile ("SingToCC-"
-                                               + juce::String::toHexString (
-                                                   reinterpret_cast<juce::int64> (region))
-                                               + ".mid");
+                                .getChildFile ("SingToCC-export.mid");
 
-    if (! writeCurveToMidiFile (events, exportFile))
+    // Anchor the .mid to the project's own tempo so the curve stays
+    // timeline-absolute at any BPM (spec's tempo call).
+    if (! writeCurveToMidiFile (merged, exportFile, document->getProjectBpm()))
         return;
 
     juce::DragAndDropContainer::performExternalDragDropOfFiles ({ exportFile.getFullPathName() }, true, this);

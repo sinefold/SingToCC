@@ -33,16 +33,16 @@ public:
 
     void runTest() override
     {
-        beginTest ("auto gate: median of the lowest decile times two, capped at half the take's max");
+        beginTest ("auto gate: median of the lowest decile times two, capped at half the take's max and below the take's min");
 
         {
             // 20 points: 10 at 0.02 (noise floor), 10 at 0.9 (singing).
-            // Lowest decile = 2 points at 0.02 -> median 0.02 -> gate 0.04,
-            // far below the cap of 0.45.
+            // Lowest decile = 2 points at 0.02 -> median 0.02 -> raw estimate
+            // 0.04, but the min cap (0.02 * 0.9 = 0.018) binds tighter.
             std::vector<float> energies (10, 0.02f);
             energies.insert (energies.end(), 10, 0.9f);
 
-            expectWithinAbsoluteError (autoGateThreshold (makeEnvelope (energies)), 0.04f, 1e-6f);
+            expectWithinAbsoluteError (autoGateThreshold (makeEnvelope (energies)), 0.018f, 1e-6f);
         }
 
         beginTest ("auto gate: a take with no silence still leaves headroom below the quietest singing");
@@ -66,10 +66,40 @@ public:
                             + juce::String (point.energy) + ")");
         }
 
-        beginTest ("spanning envelope maps the loudest point to scaleHigh and gated points to the floor");
+        beginTest ("auto gate: a no-silence take with real dynamic range keeps every sung point above the floor (Review Focus 1)");
 
         {
-            std::vector<float> energies (10, 0.02f);
+            // 50 points spanning 0.10..0.59: the bottom decile (5 points,
+            // 0.10..0.14) is real singing, not silence. The gate must sit
+            // below the quietest of them, and the quietest sung point must
+            // map distinctly above the CC floor.
+            std::vector<float> energies;
+
+            for (int i = 0; i < 50; ++i)
+                energies.push_back (0.10f + 0.01f * (float) i);
+
+            const auto envelope = makeEnvelope (energies);
+
+            const auto gate = autoGateThreshold (envelope);
+            expect (gate < 0.10f, "gate must sit below the quietest singing (gate="
+                                      + juce::String (gate) + ")");
+
+            const auto curve = applyDynamics (envelope, defaultControls());
+
+            expect (curve.size() == energies.size());
+
+            for (const auto& point : curve)
+                expect (point.energy > 2.0f,
+                        "no sung point may collapse to the floor in a no-silence take (energy="
+                            + juce::String (point.energy) + ")");
+        }
+
+        beginTest ("spanning envelope maps the loudest point to scaleHigh and silenced points to the floor");
+
+        {
+            // 10 points of digital silence, 10 of full singing: the silence is
+            // at/below the (auto-computed ~0) gate and maps to the CC floor.
+            std::vector<float> energies (10, 0.0f);
             energies.insert (energies.end(), 10, 0.9f);
 
             const auto curve = applyDynamics (makeEnvelope (energies), defaultControls());

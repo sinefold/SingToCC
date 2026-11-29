@@ -21,3 +21,29 @@ std::vector<CCEvent> eventsInWindow (const std::vector<CCEvent>& events,
 
     return { firstDue, endDue };
 }
+
+std::vector<CCEvent> mergeRegionEvents (const std::vector<std::pair<double, std::vector<CCEvent>>>& regionEvents)
+{
+    std::size_t totalCount = 0;
+
+    for (const auto& [start, events] : regionEvents)
+        totalCount += events.size();
+
+    std::vector<CCEvent> merged;
+    merged.reserve (totalCount);
+
+    for (const auto& [startSeconds, events] : regionEvents)
+    {
+        for (const auto& event : events)
+        {
+            CCEvent translated = event;
+            translated.timeSeconds += startSeconds;
+            merged.push_back (translated);
+        }
+    }
+
+    std::stable_sort (merged.begin(), merged.end(),
+                      [] (const CCEvent& a, const CCEvent& b) { return a.timeSeconds < b.timeSeconds; });
+
+    return merged;
+}

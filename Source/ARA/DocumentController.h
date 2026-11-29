@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -45,13 +46,26 @@ public:
     float getScaleHigh() const noexcept { return scaleHigh.load (std::memory_order_relaxed); }
     void setScaleHigh (float high);
 
+    // Last-known project tempo (from the playhead during playback/record).
+    // Used to anchor the drag-exported .mid to the project's own tempo so the
+    // curve stays timeline-absolute at any BPM, not just 120 (spec's tempo
+    // call). Defaults to 120 until the transport has run once.
+    double getProjectBpm() const noexcept { return projectBpm.load (std::memory_order_relaxed); }
+    void setProjectBpm (double bpm) noexcept
+    {
+        if (bpm > 0.0)
+            projectBpm.store (bpm, std::memory_order_relaxed);
+    }
+
     //===----------------------------------------------------------------==//
     // Analysis pipeline
     //===----------------------------------------------------------------==//
 
     const AnalysisCache& getAnalysisCache() const noexcept { return cache; }
 
-    std::optional<RegionAnalysis> getRegionAnalysis (juce::ARAPlaybackRegion* region) const
+    // The region's cached analysis as a shared immutable instance (cheap for
+    // realtime readers — no deep copies), or null when none is stored.
+    std::shared_ptr<const RegionAnalysis> getRegionAnalysis (juce::ARAPlaybackRegion* region) const
     {
         return cache.get (regionKey (region));
     }
@@ -77,6 +91,11 @@ public:
     // task ledger ruling). Returns null when the document has no regions.
     // Editor-thread use; takes the document read lock.
     juce::ARAPlaybackRegion* getFirstPlaybackRegion();
+
+    // All playback regions in the document, for the drag export (each piece
+    // of a split item is a region and carries its own baked curve).
+    // Editor-thread use; takes the document read lock.
+    std::vector<juce::ARAPlaybackRegion*> getPlaybackRegions();
 
 protected:
     // ARADocumentControllerSpecialisation archiving pure virtuals: nothing
@@ -121,6 +140,7 @@ private:
     std::atomic<float> manualGate { -1.0f };
     std::atomic<float> scaleLow { 1.0f };
     std::atomic<float> scaleHigh { 127.0f };
+    std::atomic<double> projectBpm { 120.0 };
 
     AnalysisCache cache;
 

@@ -1,7 +1,7 @@
 #pragma once
 
+#include <memory>
 #include <mutex>
-#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -30,25 +30,29 @@ struct RegionAnalysis
     float currentGate = -1.0f;                // -1 = auto
 };
 
-// Thread-safe map of per-region analysis results.
+// Thread-safe map of per-region analysis results. Values are immutable
+// shared instances: get() hands out a shared_ptr instead of copying, so the
+// audio thread can read a baked curve every block without allocating
+// (~1 MB per long-take region otherwise).
 class AnalysisCache
 {
 public:
     void store (RegionKey id, RegionAnalysis analysis)
     {
+        std::shared_ptr<const RegionAnalysis> shared = std::make_shared<RegionAnalysis> (std::move (analysis));
+
         const std::lock_guard<std::mutex> lock (mutex);
-        entries[id] = std::move (analysis);
+        entries[id] = std::move (shared);
     }
 
-    std::optional<RegionAnalysis> get (RegionKey id) const
+    // The cached analysis for this region, or null when none is stored.
+    // Cheap: an atomic refcount, never a deep copy.
+    std::shared_ptr<const RegionAnalysis> get (RegionKey id) const
     {
         const std::lock_guard<std::mutex> lock (mutex);
         const auto entry = entries.find (id);
 
-        if (entry == entries.end())
-            return std::nullopt;
-
-        return entry->second;
+        return entry == entries.end() ? nullptr : entry->second;
     }
 
     void invalidate (RegionKey id)
@@ -65,5 +69,5 @@ public:
 
 private:
     mutable std::mutex mutex;
-    std::unordered_map<RegionKey, RegionAnalysis> entries;
+    std::unordered_map<RegionKey, std::shared_ptr<const RegionAnalysis>> entries;
 };

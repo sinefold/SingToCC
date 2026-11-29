@@ -1,4 +1,4 @@
-#include <optional>
+#include <memory>
 #include <vector>
 
 #include <juce_core/juce_core.h>
@@ -56,18 +56,35 @@ public:
 
             const auto fetched = cache.get (regionA);
 
-            expect (fetched.has_value(), "a stored region must be retrievable");
+            expect (fetched != nullptr, "a stored region must be retrievable");
             expect (matchesSampleAnalysis (*fetched));
             expectWithinAbsoluteError (fetched->currentGate, 0.05f, 1e-7f);
         }
 
-        beginTest ("get on a missing key returns nullopt");
+        beginTest ("repeated gets share one immutable instance — no per-block copies for realtime readers");
+
+        {
+            // The audio thread reads the cached analysis every processBlock:
+            // repeated gets must hand out the same shared instance instead of
+            // deep-copying ~1 MB of envelope/curve/event data per block.
+            AnalysisCache cache;
+            cache.store (regionA, sampleAnalysis (0.05f));
+
+            const auto first = cache.get (regionA);
+            const auto second = cache.get (regionA);
+
+            expect (first != nullptr && second != nullptr);
+            expect (first.get() == second.get(),
+                    "cache gets must not copy the stored analysis");
+        }
+
+        beginTest ("get on a missing key returns null");
 
         {
             AnalysisCache cache;
             cache.store (regionA, sampleAnalysis (0.05f));
 
-            expect (! cache.get (regionB).has_value(), "unstored region must yield nullopt");
+            expect (cache.get (regionB) == nullptr, "unstored region must yield null");
         }
 
         beginTest ("invalidate removes one key only");
@@ -79,8 +96,8 @@ public:
 
             cache.invalidate (regionA);
 
-            expect (! cache.get (regionA).has_value(), "invalidated region must be gone");
-            expect (cache.get (regionB).has_value(), "other regions must survive an invalidate");
+            expect (cache.get (regionA) == nullptr, "invalidated region must be gone");
+            expect (cache.get (regionB) != nullptr, "other regions must survive an invalidate");
         }
 
         beginTest ("clear empties the cache");
@@ -92,8 +109,8 @@ public:
 
             cache.clear();
 
-            expect (! cache.get (regionA).has_value());
-            expect (! cache.get (regionB).has_value());
+            expect (cache.get (regionA) == nullptr);
+            expect (cache.get (regionB) == nullptr);
         }
     }
 };

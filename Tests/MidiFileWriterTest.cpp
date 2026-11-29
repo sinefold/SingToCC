@@ -125,6 +125,47 @@ public:
             file.deleteFile();
         }
 
+        beginTest ("a non-120 BPM project tempo anchors ticks to the same timeline seconds");
+
+        {
+            // At 100 BPM the tempo meta is 600000 µs/quarter (0.6 s/quarter)
+            // and ticks/second = 960 * 100/60 = 1600, so the 1.5 s event
+            // still lands at 1.5 * 1600 = 2400 ticks — timeline-absolute at
+            // the project's own tempo, not a fixed 120 BPM grid.
+            const auto file = tempMidiFile ("SingToCC-MidiFileWriterTest-bpm.mid");
+            file.deleteFile();
+
+            expect (writeCurveToMidiFile (threeEvents(), file, 100.0));
+
+            juce::FileInputStream in (file);
+
+            juce::MidiFile midi;
+            expect (midi.readFrom (in));
+
+            expectEquals (midi.getNumTracks(), 1);
+            expectWithinAbsoluteError (midi.getTrack (0)->getEventPointer (0)->message.getTempoSecondsPerQuarterNote(),
+                                      0.6, 1e-9,
+                                      "the tempo meta must carry the requested BPM");
+
+            const auto* track = midi.getTrack (0);
+
+            double tick2400 = -1.0;
+
+            for (int i = 0; i < track->getNumEvents(); ++i)
+            {
+                const auto* holder = track->getEventPointer (i);
+
+                if (holder->message.isController() && holder->message.getControllerValue() == 127)
+                    tick2400 = holder->message.getTimeStamp();
+            }
+
+            expect (std::abs (tick2400 - 2400.0) <= 1.0,
+                    "1.5 s at 100 BPM must land on tick 2400 within one tick (got "
+                        + juce::String (tick2400) + ")");
+
+            file.deleteFile();
+        }
+
         beginTest ("an empty stream writes a valid file containing only the tempo event");
 
         {
