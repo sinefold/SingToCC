@@ -114,6 +114,13 @@ qualifies).
 - Personal, free, GPL-compatible stack (JUCE).
 - REAPER first and only for v1.
 - `.mid` export contains CC events only.
+- Normalization/gate scope is **per audio piece**: if the sung audio is split
+  into separate items, each item re-normalizes to its own full 1–127 range.
+  The curve's range may therefore depend on how the audio is sliced — that is
+  accepted and intended.
+- Curve re-render is via an explicit **bake/apply button**, not live updating
+  while controls are dragged. Workflow is: sing, look, adjust gate/scale,
+  bake.
 
 ## Known open risk (verify by spike before committing)
 
@@ -124,7 +131,20 @@ right — MIDI send to the instrument track, a small companion ReaScript that
 merges the curve into the existing take via `MIDI_InsertCC`, or just the
 drag-drop `.mid` — should be established by using it, before one is crowned
 "the" workflow and documented. A throwaway spike (JUCE ARA skeleton reading
-samples + emitting test CC) answers this cheaply.
+samples + emitting test CC) answers this cheaply. The spike also verifies how
+REAPER aligns a dropped `.mid` relative to item start vs. timeline position,
+and whether the bounced MIDI-out take lands on the audio track needing a move
+that preserves position.
+
+## Calls made by the builder (check these while reading)
+
+- **Tempo alignment:** the export does **not** assume constant tempo. The
+  `.mid` embeds timeline-absolute positioning (tempo map if needed) so the
+  curve is musically aligned regardless of item placement or tempo changes.
+  Remaining specifics resolved empirically by the spike above.
+- **Re-recorded audio:** the plugin re-analyzes on ARA content-update
+  notifications (region/source changed), with an explicit re-scan control as
+  a fallback, so re-singing never leaves a stale curve.
 
 ## Left to the builder
 
