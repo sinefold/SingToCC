@@ -51,6 +51,12 @@ target_sources(SingToCC PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/ARA/DocumentController.cpp
+    # Pure DSP/Midi pipeline consumed by the document controller (Tasks 3-6);
+    # the same sources are globbed into the console test runner.
+    Source/DSP/EnvelopeFollower.cpp
+    Source/DSP/DynamicsMapper.cpp
+    Source/Midi/CurveToCC.cpp
+    Source/Midi/MidiFileWriter.cpp
 )
 
 target_compile_definitions(SingToCC PUBLIC

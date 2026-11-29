@@ -27,61 +27,9 @@ void SingToCCAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // With no ARA renderers implemented, processBlockForARA traverses the
     // instance roles without touching the buffer; the bypassed fallback
     // passes audio through unchanged (analysis-only, spec constraint).
+    // MIDI-out emission of the baked curve arrives in Task 8.
     if (!processBlockForARA(buffer, isRealtime(), getPlayHead()))
         processBlockBypassed(buffer, midiBuffer);
-
-    // Spike (Task 2, throwaway): logged once, then never again.
-    spikeLogRegionInfo();
-}
-
-void SingToCCAudioProcessor::spikeLogRegionInfo()
-{
-    if (spikeLogged.exchange(true))
-        return;
-
-    auto* documentController = ARA::PlugIn::PlugInExtension::getDocumentController();
-
-    if (documentController == nullptr)
-    {
-        // Not ARA-bound (yet) — retry on a later block.
-        spikeLogged.store(false);
-        return;
-    }
-
-    auto* specialised = juce::ARADocumentControllerSpecialisation
-                            ::getSpecialisedDocumentController<SingToCCDocumentController>(documentController);
-
-    if (specialised == nullptr)
-        return;
-
-    const auto snapshot = specialised->getRegionSnapshot();
-
-    if (snapshot.empty())
-    {
-        // No region delivered yet — retry when the host sends one.
-        spikeLogged.store(false);
-        return;
-    }
-
-    juce::String logLine;
-    logLine << "SingToCC spike: " << snapshot.size() << " playback region(s)\n";
-
-    for (const auto& [region, info] : snapshot)
-    {
-        const auto samplesRead = specialised->spikeReadRegionSamples(region);
-
-        logLine << "  region: " << info.sampleCount << " samples @ " << info.sampleRate << " Hz, "
-                << info.channelCount << " ch -- spike read " << samplesRead << " samples, first-channel RMS "
-                << juce::String(specialised->getSpikeRmsDb(), 2) << " dB\n";
-    }
-
-    juce::Logger::writeToLog(logLine);
-
-    // Also drop the log where it is easy to check without a debugger:
-    // %TEMP%\SingToCC-spike.log (spike-only convenience).
-    const auto logFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                             .getChildFile("SingToCC-spike.log");
-    logFile.appendText(juce::Time::getCurrentTime().toString(true, true) + "\n" + logLine + "\n");
 }
 
 juce::AudioProcessorEditor* SingToCCAudioProcessor::createEditor()

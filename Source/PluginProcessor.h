@@ -1,7 +1,5 @@
 #pragma once
 
-#include <atomic>
-
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "ARA/DocumentController.h"
@@ -45,11 +43,5 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
-    // Spike (Task 2, throwaway): one-shot region info log + sample read via
-    // the document controller, replaced by the real pipeline in Task 7.
-    void spikeLogRegionInfo();
-
-    std::atomic<bool> spikeLogged { false };
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SingToCCAudioProcessor)
 };
