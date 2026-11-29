@@ -99,6 +99,28 @@ public:
         {
             expect (mergeRegionEvents ({}).empty());
         }
+
+        beginTest ("rebasing shifts every event by the anchor so the file starts at zero");
+
+        {
+            const std::vector<CCEvent> windowed { { 1.75, 11, 40 }, { 2.5, 11, 60 }, { 3.0, 11, 127 } };
+
+            const auto rebased = rebaseEvents (windowed, 1.75);
+
+            expectEquals ((int) rebased.size(), 3, "every event is kept");
+            expectWithinAbsoluteError (rebased[0].timeSeconds, 0.0, 1e-12,
+                                       "the event at the anchor becomes tick 0");
+            expectWithinAbsoluteError (rebased[1].timeSeconds, 0.75, 1e-12);
+            expectWithinAbsoluteError (rebased[2].timeSeconds, 1.25, 1e-12);
+            expect (rebased[1].ccNumber == 11, "CC numbers are untouched");
+            expect (rebased[1].value == (uint8_t) 60, "values are untouched");
+        }
+
+        beginTest ("rebasing an empty list yields nothing");
+
+        {
+            expect (rebaseEvents ({}, 3.0).empty());
+        }
     }
 };
 

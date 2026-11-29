@@ -114,6 +114,11 @@ qualifies).
 - Personal, free, GPL-compatible stack (JUCE).
 - REAPER first and only for v1.
 - `.mid` export contains CC events only.
+- **All control-panel settings are persistent** (live ruling, 2026-11-29):
+  target CC, gate, scale low/high and the bar selection are archived with
+  the project through the ARA document archive, so they survive REAPER
+  restarts and project reloads. The **default target CC is 1** (modwheel;
+  changed from 11 the same day).
 - Normalization/gate scope is **per audio piece**: if the sung audio is split
   into separate items, each item re-normalizes to its own full 1–127 range.
   The curve's range may therefore depend on how the audio is sliced — that is
@@ -138,10 +143,16 @@ that preserves position.
 
 ## Calls made by the builder (check these while reading)
 
-- **Tempo alignment:** the export does **not** assume constant tempo. The
-  `.mid` embeds timeline-absolute positioning (tempo map if needed) so the
-  curve is musically aligned regardless of item placement or tempo changes.
-  Remaining specifics resolved empirically by the spike above.
+- **Tempo alignment:** the export does **not** assume constant tempo in the
+  sense of ignoring the project's tempo — the `.mid` embeds the project's
+  BPM so the curve stays musically aligned regardless of item placement.
+  **Event positioning (revised by the human partner, 2026-11-29, after live
+  use):** the file is anchored at the first selected bar — tick 0 = that
+  bar, events are written relative to it — so a dropped item spans just the
+  exported bars and the user places it by where they drop (matching how
+  other plugins' drag exports behave). The earlier timeline-absolute
+  timestamps made every drop land as a "bar 1 out to the last event" item
+  with empty padding in front.
 - **Re-recorded audio:** the plugin re-analyzes on ARA content-update
   notifications (region/source changed), with an explicit re-scan control as
   a fallback, so re-singing never leaves a stale curve.

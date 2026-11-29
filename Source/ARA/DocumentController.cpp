@@ -6,6 +6,8 @@
 
 #include "../DSP/DynamicsMapper.h"
 #include "../DSP/EnvelopeFollower.h"
+#include "ControlStateArchive.h"
+#include "../Debug/SingToCCLog.h"
 #include "../Midi/CurveToCC.h"
 
 // ARA factory entry point: the host discovers the plugin's document
@@ -65,6 +67,9 @@ void SingToCCDocumentController::bake()
 
     for (auto* region : toAnalyze)
         analyzeRegion (region);
+
+    singToCCLog ("bake: dirty=" + juce::String ((int) toAnalyze.size())
+                 + " regionsInDocument=" + juce::String ((int) getPlaybackRegions().size()));
 }
 
 void SingToCCDocumentController::analyzeRegion (juce::ARAPlaybackRegion* region)
@@ -104,6 +109,12 @@ void SingToCCDocumentController::analyzeRegion (juce::ARAPlaybackRegion* region)
 
     // Random-access read of the region's samples through the host audio
     // access interface (ARA analysis channel, per spec constraint).
+    singToCCLog ("region " + juce::String::toHexString ((juce::pointer_sized_int) (void*) region)
+                 + ": sourceCount=" + juce::String (sampleCount)
+                 + " rate=" + juce::String (sampleRate, 0)
+                 + " ch=" + juce::String (channelCount)
+                 + " modSpan=[" + juce::String (startSample) + "," + juce::String (endSample) + "]"
+                 + " numSamples=" + juce::String (numSamples));
     std::vector<std::vector<float>> channels (static_cast<std::size_t> (channelCount),
                                               std::vector<float> (static_cast<std::size_t> (numSamples), 0.0f));
     std::vector<void*> channelPointers;
@@ -116,6 +127,9 @@ void SingToCCDocumentController::analyzeRegion (juce::ARAPlaybackRegion* region)
 
     if (!reader.readAudioSamples (startSample, numSamples, channelPointers.data()))
     {
+        singToCCLog ("region " + juce::String::toHexString ((juce::pointer_sized_int) (void*) region)
+                     + ": READ FAILED - stays dirty");
+
         // Read failed (e.g. sample access disabled) — keep the region dirty so
         // a later bake retries it.
         markRegionDirty (region);
@@ -149,6 +163,22 @@ void SingToCCDocumentController::analyzeRegion (juce::ARAPlaybackRegion* region)
     analysis.mappedCurve = applyDynamics (analysis.rawEnvelope, { effectiveGate, getScaleLow(), getScaleHigh() });
     analysis.ccEvents = renderCCEvents (analysis.mappedCurve, getTargetCcNumber());
 
+    {
+        juce::String firstE = "n/a", lastE = "n/a";
+
+        if (! analysis.rawEnvelope.empty())
+        {
+            firstE = juce::String (analysis.rawEnvelope.front().energy, 6);
+            lastE = juce::String (analysis.rawEnvelope.back().energy, 6);
+        }
+
+        singToCCLog ("region " + juce::String::toHexString ((juce::pointer_sized_int) (void*) region)
+                     + ": baked envelopePts=" + juce::String ((int) analysis.rawEnvelope.size())
+                     + " firstE=" + firstE + " lastE=" + lastE
+                     + " gate=" + juce::String (effectiveGate, 4)
+                     + " ccEvents=" + juce::String ((int) analysis.ccEvents.size()));
+    }
+
     cache.store (regionKey (region), std::move (analysis));
 
     {
@@ -158,21 +188,63 @@ void SingToCCDocumentController::analyzeRegion (juce::ARAPlaybackRegion* region)
 }
 
 //===---------------------------------------------------------------------===//
-// Archiving (nothing persisted for v1)
+// Archiving: the control panel persists in the project
 //===---------------------------------------------------------------------===//
 
 bool SingToCCDocumentController::doRestoreObjectsFromStream (juce::ARAInputStream& input,
                                                              const juce::ARARestoreObjectsFilter* /*filter*/)
 {
-    juce::ignoreUnused (input);
+    // An empty stream is a project that never archived control state:
+    // nothing to restore, not a failure.
+    if (input.getNumBytesRemaining() == 0)
+        return true;
+
+    const auto restored = ControlStateArchive::readControlState (input);
+
+    if (! restored.has_value())
+        return false;
+
+    // Direct atomic stores only: the host brackets restore with an editing
+    // session (willBeginEditing holds the document write lock), so no
+    // graph walks and no dirty-marking here — a freshly restored document
+    // is all-dirty by definition anyway.
+    targetCcNumber.store (juce::jlimit (0, 127, restored->targetCcNumber),
+                          std::memory_order_relaxed);
+    manualGate.store (restored->manualGate, std::memory_order_relaxed);
+    scaleLow.store (juce::jlimit (0.0f, 127.0f, restored->scaleLow),
+                    std::memory_order_relaxed);
+    scaleHigh.store (juce::jlimit (0.0f, 127.0f, restored->scaleHigh),
+                     std::memory_order_relaxed);
+
+    if (restored->timelineSelectionSet)
+    {
+        timelineSelectionStart.store (restored->timelineSelectionStart,
+                                      std::memory_order_relaxed);
+        timelineSelectionEnd.store (restored->timelineSelectionEnd,
+                                   std::memory_order_relaxed);
+        timelineSelectionSet.store (true, std::memory_order_relaxed);
+    }
+
+    singToCCLog ("restore: cc=" + juce::String (getTargetCcNumber())
+                 + " gate=" + juce::String (getManualGate(), 3)
+                 + " selection=" + (restored->timelineSelectionSet ? "yes" : "no"));
+
     return true;
 }
 
 bool SingToCCDocumentController::doStoreObjectsToStream (juce::ARAOutputStream& output,
                                                         const juce::ARAStoreObjectsFilter* /*filter*/)
 {
-    juce::ignoreUnused (output);
-    return true;
+    ControlStateArchive::ControlStateData data;
+    data.targetCcNumber         = getTargetCcNumber();
+    data.manualGate             = getManualGate();
+    data.scaleLow               = getScaleLow();
+    data.scaleHigh              = getScaleHigh();
+    data.timelineSelectionStart = getTimelineSelectionStart();
+    data.timelineSelectionEnd   = getTimelineSelectionEnd();
+    data.timelineSelectionSet   = hasTimelineSelection();
+
+    return ControlStateArchive::writeControlState (output, data);
 }
 
 //===---------------------------------------------------------------------===//

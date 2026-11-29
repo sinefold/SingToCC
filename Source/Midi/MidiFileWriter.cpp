@@ -13,6 +13,14 @@ bool writeCurveToMidiFile (const std::vector<CCEvent>& events,
                            const juce::File& outFile,
                            double bpm)
 {
+    // juce::FileOutputStream never truncates: on Windows it opens OPEN_ALWAYS
+    // and positions at FILE_END, so writing to an existing path APPENDS.
+    // REAPER imports the file from the front, so a re-written export kept
+    // delivering the first-ever content (live finding 2026-11-29). Remove the
+    // old file so the stream starts a fresh one.
+    if (outFile.exists() && ! outFile.deleteFile())
+        return false;
+
     // The tempo meta (µs per quarter) and the tick scale must agree exactly,
     // so derive both from the same integer.
     const auto microsecondsPerQuarter =

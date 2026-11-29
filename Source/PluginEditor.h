@@ -3,7 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
-#include "UI/CurvePreview.h"
+#include "UI/TrackTimeline.h"
 
 class SingToCCAudioProcessorEditor;
 
@@ -72,7 +72,7 @@ private:
     juce::TextButton bakeButton;
     juce::Label gateInfoLabel;
 
-    CurvePreview curvePreview;
+    TrackTimeline trackTimeline;
     DragExportLabel dragHotspot;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SingToCCAudioProcessorEditor)

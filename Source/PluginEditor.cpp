@@ -1,7 +1,9 @@
 #include "PluginEditor.h"
 
 #include "Midi/MidiFileWriter.h"
+#include "Midi/MusicalTime.h"
 #include "Midi/PlaybackScheduler.h"
+#include "Debug/SingToCCLog.h"
 
 namespace
 {
@@ -84,6 +86,14 @@ SingToCCAudioProcessorEditor::SingToCCAudioProcessorEditor (SingToCCAudioProcess
     dragHotspot.setColour (juce::Label::textColourId, juce::Colour (0xffe8c268));
     dragHotspot.setColour (juce::Label::backgroundColourId, juce::Colour (0xff3a3a44));
 
+    // The selection must survive REAPER recreating this editor window: every
+    // change goes straight into the ARA document (state's established home).
+    trackTimeline.onSelectionChanged = [this] (double startSeconds, double endSeconds)
+    {
+        if (auto* document = documentController())
+            document->setTimelineSelection (startSeconds, endSeconds);
+    };
+
     addAndMakeVisible (ccLabel);
     addAndMakeVisible (ccBox);
     addAndMakeVisible (gateLabel);
@@ -95,10 +105,10 @@ SingToCCAudioProcessorEditor::SingToCCAudioProcessorEditor (SingToCCAudioProcess
     addAndMakeVisible (scaleHighSlider);
     addAndMakeVisible (bakeButton);
     addAndMakeVisible (gateInfoLabel);
-    addAndMakeVisible (curvePreview);
+    addAndMakeVisible (trackTimeline);
     addAndMakeVisible (dragHotspot);
 
-    setSize (360, 420);
+    setSize (640, 460);
 
     syncControlsFromDocument();
     refreshFromDocument();
@@ -152,27 +162,60 @@ void SingToCCAudioProcessorEditor::syncControlsFromDocument()
 
 void SingToCCAudioProcessorEditor::refreshFromDocument()
 {
-    curvePreview.setCurve ({});
     gateInfoLabel.setText ("", juce::NotificationType::dontSendNotification);
 
     auto* document = documentController();
 
     if (document == nullptr)
+    {
+        trackTimeline.setTimelineData ({}, 120.0);
         return;
+    }
 
-    auto* region = document->getFirstPlaybackRegion();
+    // Every audio item on the track becomes a block in the timeline view
+    // (the v1 preview drew only the first region, which hid the rest).
+    // Regions without a bake still show up, dimmed with a "not baked" hint.
+    std::vector<TimelineRegion> spans;
 
-    if (region == nullptr)
-        return;
+    {
+        const juce::ScopedReadLock documentGuard (document->getDocumentReadLock());
 
-    const auto analysis = document->getRegionAnalysis (region);
+        for (auto* region : document->getPlaybackRegions())
+        {
+            TimelineRegion span;
+            span.startSeconds = region->getStartInPlaybackTime();
+            span.endSeconds = region->getEndInPlaybackTime();
 
-    if (analysis == nullptr)
-        return;
+            if (const auto analysis = document->getRegionAnalysis (region))
+                span.curve = analysis->mappedCurve;
 
-    curvePreview.setCurve (analysis->mappedCurve);
-    gateInfoLabel.setText ("gate: " + juce::String (analysis->currentGate, 3),
-                           juce::NotificationType::dontSendNotification);
+            spans.push_back (std::move (span));
+        }
+    }
+
+    // The document-held selection (if the user made one in any editor
+    // window) revives here, clamped into the current span.
+    std::optional<std::pair<double, double>> restoredSelection;
+
+    if (document->hasTimelineSelection())
+        restoredSelection = { document->getTimelineSelectionStart(),
+                               document->getTimelineSelectionEnd() };
+
+    singToCCLog ("refresh: regions=" + juce::String ((int) spans.size())
+                 + " bpm=" + juce::String (document->getProjectBpm(), 2)
+                 + " restoredSelection=" + (restoredSelection.has_value() ? "yes" : "no"));
+
+    trackTimeline.setTimelineData (std::move (spans), document->getProjectBpm(), restoredSelection);
+
+    // The gate readout stays per-take: the first region's is shown, as v1.
+    if (auto* region = document->getFirstPlaybackRegion())
+    {
+        if (const auto analysis = document->getRegionAnalysis (region))
+        {
+            gateInfoLabel.setText ("gate: " + juce::String (analysis->currentGate, 3),
+                                   juce::NotificationType::dontSendNotification);
+        }
+    }
 }
 
 void SingToCCAudioProcessorEditor::beginDragExport()
@@ -206,12 +249,30 @@ void SingToCCAudioProcessorEditor::beginDragExport()
 
     const auto merged = mergeRegionEvents (regionEvents);
 
+    // Only the bars between the timeline's selection handles are exported
+    // (untouched handles default to the full span). The file is then
+    // anchored at the selection's first bar line: tick 0 = that bar, so the
+    // dropped item spans just the exported bars instead of stretching from
+    // the drop point out to the last event's timeline position. Where it
+    // lands is decided by the drop, as with other plugins' exports.
+    const auto selection = trackTimeline.getSelection();
+    const auto selectedEvents = eventsInWindow (merged, selection.first, selection.second);
+    const auto anchorSeconds =
+        MusicalTime::snapToBarStart (selection.first, document->getProjectBpm());
+    const auto exportEvents = rebaseEvents (selectedEvents, anchorSeconds);
+
+    singToCCLog ("export: regionsWithAnalysis=" + juce::String ((int) regionEvents.size())
+                 + " mergedEvents=" + juce::String ((int) merged.size())
+                 + " sel=[" + juce::String (selection.first, 3) + "," + juce::String (selection.second, 3) + "]"
+                 + " anchor=" + juce::String (anchorSeconds, 3)
+                 + " exported=" + juce::String ((int) exportEvents.size()));
+
     const auto exportFile = juce::File::getSpecialLocation (juce::File::tempDirectory)
                                 .getChildFile ("SingToCC-export.mid");
 
     // Anchor the .mid to the project's own tempo so the curve stays
-    // timeline-absolute at any BPM (spec's tempo call).
-    if (! writeCurveToMidiFile (merged, exportFile, document->getProjectBpm()))
+    // musically aligned at any BPM (spec's tempo call).
+    if (! writeCurveToMidiFile (exportEvents, exportFile, document->getProjectBpm()))
         return;
 
     juce::DragAndDropContainer::performExternalDragDropOfFiles ({ exportFile.getFullPathName() }, true, this);
@@ -343,7 +404,9 @@ void SingToCCAudioProcessorEditor::resized()
 
     row (6);
 
-    curvePreview.setBounds (bounds.removeFromTop (140));
+    // The whole-track timeline gets the bulk of the window: it has to hold
+    // every audio item plus the bar ruler.
+    trackTimeline.setBounds (bounds.removeFromTop (230));
 
     row (6);
 

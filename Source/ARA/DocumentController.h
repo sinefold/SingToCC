@@ -57,6 +57,32 @@ public:
             projectBpm.store (bpm, std::memory_order_relaxed);
     }
 
+    // The bar-range selection for the drag export, timeline-absolute seconds.
+    // Held in the document (like the other control state) because REAPER
+    // recreates editor windows at will — an editor-local selection died with
+    // the window (live finding 2026-11-29). No stored selection = full span.
+    double getTimelineSelectionStart() const noexcept
+    {
+        return timelineSelectionStart.load (std::memory_order_relaxed);
+    }
+
+    double getTimelineSelectionEnd() const noexcept
+    {
+        return timelineSelectionEnd.load (std::memory_order_relaxed);
+    }
+
+    bool hasTimelineSelection() const noexcept
+    {
+        return timelineSelectionSet.load (std::memory_order_relaxed);
+    }
+
+    void setTimelineSelection (double startSeconds, double endSeconds) noexcept
+    {
+        timelineSelectionStart.store (startSeconds, std::memory_order_relaxed);
+        timelineSelectionEnd.store (endSeconds, std::memory_order_relaxed);
+        timelineSelectionSet.store (true, std::memory_order_relaxed);
+    }
+
     //===----------------------------------------------------------------==//
     // Analysis pipeline
     //===----------------------------------------------------------------==//
@@ -98,8 +124,10 @@ public:
     std::vector<juce::ARAPlaybackRegion*> getPlaybackRegions();
 
 protected:
-    // ARADocumentControllerSpecialisation archiving pure virtuals: nothing
-    // persisted yet (control state is document-held in memory for v1).
+    // ARADocumentControllerSpecialisation archiving: the full control panel
+    // (target CC, gate, scale, timeline selection) persists in the project
+    // through the ARA document archive (live ruling 2026-11-29: all
+    // settings persistent; default target CC 1, changed from 11).
     bool doRestoreObjectsFromStream (juce::ARAInputStream& input,
                                      const juce::ARARestoreObjectsFilter* filter) override;
     bool doStoreObjectsToStream (juce::ARAOutputStream& output,
@@ -136,11 +164,15 @@ private:
     void markAllRegionsDirty();
     void forgetRegion (juce::ARAPlaybackRegion* region);
 
-    std::atomic<int> targetCcNumber { 11 };
+    std::atomic<int> targetCcNumber { 1 };
     std::atomic<float> manualGate { -1.0f };
     std::atomic<float> scaleLow { 1.0f };
     std::atomic<float> scaleHigh { 127.0f };
     std::atomic<double> projectBpm { 120.0 };
+
+    std::atomic<double> timelineSelectionStart { 0.0 };
+    std::atomic<double> timelineSelectionEnd { 0.0 };
+    std::atomic<bool> timelineSelectionSet { false };
 
     AnalysisCache cache;
 

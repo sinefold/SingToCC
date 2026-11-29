@@ -47,3 +47,19 @@ std::vector<CCEvent> mergeRegionEvents (const std::vector<std::pair<double, std:
 
     return merged;
 }
+
+std::vector<CCEvent> rebaseEvents (const std::vector<CCEvent>& events,
+                                   double offsetSeconds)
+{
+    std::vector<CCEvent> rebased;
+    rebased.reserve (events.size());
+
+    for (const auto& event : events)
+    {
+        CCEvent translated = event;
+        translated.timeSeconds -= offsetSeconds;
+        rebased.push_back (translated);
+    }
+
+    return rebased;
+}

@@ -196,6 +196,57 @@ public:
             expect (! writeCurveToMidiFile (threeEvents(), badPath),
                     "a path whose parent directory does not exist must fail");
         }
+
+        beginTest ("re-writing over an existing file replaces it: no stale tail, no append");
+
+        {
+            // Regression (live finding 2026-11-29): juce::FileOutputStream on
+            // Windows opens OPEN_ALWAYS and positions at FILE_END — writing
+            // to an existing path APPENDS. REAPER imports from the front, so
+            // every drag handed over the FIRST export ever written, and the
+            // plugin looked "stuck". The writer must guarantee a fresh file.
+            const auto file = tempMidiFile ("SingToCC-MidiFileWriterTest-rewrite.mid");
+            file.deleteFile();
+
+            std::vector<CCEvent> longStream;
+            for (int i = 0; i < 100; ++i)
+                longStream.push_back ({ 0.025 * (double) i, 11, 64 });
+
+            expect (writeCurveToMidiFile (longStream, file), "the long write should succeed");
+
+            juce::FileInputStream afterLong (file);
+
+            juce::MidiFile longMidi;
+            expect (longMidi.readFrom (afterLong));
+
+            int longCount = 0;
+
+            for (int i = 0; i < longMidi.getTrack (0)->getNumEvents(); ++i)
+                if (longMidi.getTrack (0)->getEventPointer (i)->message.isController())
+                    ++longCount;
+
+            expectEquals (longCount, 100, "sanity: the long write stored 100 events");
+
+            // Now the shorter export to the SAME path.
+            expect (writeCurveToMidiFile (threeEvents(), file), "the short write should succeed");
+
+            juce::FileInputStream afterShort (file);
+
+            juce::MidiFile shortMidi;
+            expect (shortMidi.readFrom (afterShort), "the rewritten file should parse as MIDI");
+
+            int shortCount = 0;
+
+            for (int i = 0; i < shortMidi.getTrack (0)->getNumEvents(); ++i)
+                if (shortMidi.getTrack (0)->getEventPointer (i)->message.isController())
+                    ++shortCount;
+
+            expectEquals (shortCount, 3,
+                          "the second write must fully replace the first (got "
+                              + juce::String (shortCount) + " controller events)");
+
+            file.deleteFile();
+        }
     }
 };
 
