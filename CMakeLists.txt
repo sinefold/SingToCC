@@ -35,8 +35,8 @@ juce_set_ara_sdk_path(${arasdk_SOURCE_DIR})
 # ---------------------------------------------------------------------------
 juce_add_plugin(
     SingToCC
-    COMPANY_NAME             "BerlinKeymaps"
-    PLUGIN_MANUFACTURER_CODE Bkm1
+    COMPANY_NAME             "Sinefold"
+    PLUGIN_MANUFACTURER_CODE Snf1
     PLUGIN_CODE             SgCc
     FORMATS                 VST3
     IS_ARA_EFFECT           TRUE
@@ -71,7 +71,7 @@ target_compile_definitions(SingToCC PUBLIC
 # as ARA without it). JUCE's CMake generates JucePluginARADocumentArchiveID
 # from this target property, so the value is fixed here, once.
 set_target_properties(SingToCC PROPERTIES
-    JUCE_ARA_DOCUMENT_ARCHIVE_ID "\"com.berlinkeymaps.singtocc.v1\""
+    JUCE_ARA_DOCUMENT_ARCHIVE_ID "\"com.sinefold.singtocc.v1\""
 )
 
 target_link_libraries(SingToCC

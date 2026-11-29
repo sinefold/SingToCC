@@ -5,7 +5,8 @@ VST3 is recognized by REAPER and can read the sung audio's samples through the
 ARA host audio access interface.
 
 Plugin under test: `SingToCC.vst3` (JUCE 8.0.9, VST3 + `IS_ARA_EFFECT TRUE`,
-archive ID `com.berlinkeymaps.singtocc.v1`), deployed to
+archive ID `com.berlinkeymaps.singtocc.v1` — since renamed to
+`com.sinefold.singtocc.v1` by the 2026-11-29 Sinefold rebrand), deployed to
 `C:\Program Files\Common Files\VST3\` and scanned by REAPER 7.84
 (portable, `F:\OneDrive\ReaperPortableInstall`).
 
